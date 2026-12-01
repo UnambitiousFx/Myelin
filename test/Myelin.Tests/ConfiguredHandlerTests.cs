@@ -33,6 +33,24 @@ public class ConfiguredHandlerTests
     }
 
     [Fact]
+    public async Task CreateHandler_WithConfiguredConnectTimeout_EndsTheConnection()
+    {
+        // Arrange (Given): the resolver answers once the timeout has fired, so no connection is attempted.
+        using var client = new HttpClient(MyelinHandler.CreateHandler(
+            new TimedOutResolver("8.8.8.8"),
+            null,
+            sockets => sockets.ConnectTimeout = TimeSpan.FromMilliseconds(50)));
+
+        // Act (When)
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => client.GetAsync("https://api.example.com/", Ct));
+
+        // Assert (Then): a timeout is not a refusal.
+        Assert.IsType<TaskCanceledException>(exception);
+        Assert.IsType<TimeoutException>(exception.InnerException);
+        Assert.Null(OutboundRefusedException.Find(exception));
+    }
+
+    [Fact]
     public void CreateHandler_WithConfigureTurningProtectionsOff_KeepsThemOn()
     {
         // Act (When)
@@ -157,5 +175,17 @@ public class ConfiguredHandlerTests
     {
         // Act (When) / Assert (Then)
         Assert.Throws<ArgumentNullException>("configure", () => MyelinHandler.CreateHandler(null, null, null!));
+    }
+
+    /// <summary>Answers only once the connection attempt is cancelled.</summary>
+    private sealed class TimedOutResolver(string address) : IHostResolver
+    {
+        public async Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken)
+        {
+            var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var registration = cancellationToken.Register(cancelled.SetResult);
+            await cancelled.Task;
+            return [IPAddress.Parse(address)];
+        }
     }
 }

@@ -96,29 +96,10 @@ public static class MyelinHandler
         handler.AllowAutoRedirect = false;
         handler.UseCookies = false;
         handler.UseProxy = false;
-        handler.ConnectCallback = async (context, cancellationToken) =>
-        {
-            var host = context.DnsEndPoint.Host;
-            var port = context.DnsEndPoint.Port;
-            var addresses = await hosts.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
-            if (!await IsPermittedAsync(host, port, context.InitialRequestMessage.RequestUri, addresses, registeredEndpoints, cancellationToken)
-                    .ConfigureAwait(false))
-            {
-                throw new OutboundRefusedException(RefusalReasons.AddressRefused, host);
-            }
-
-            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                await socket.ConnectAsync(addresses, port, cancellationToken).ConfigureAwait(false);
-                return new NetworkStream(socket, true);
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
-            }
-        };
+        handler.ConnectCallback = async (context, cancellationToken) => await ConnectAsync(
+            await ResolvePermittedAsync(context, hosts, registeredEndpoints, cancellationToken).ConfigureAwait(false),
+            context.DnsEndPoint.Port,
+            cancellationToken).ConfigureAwait(false);
 
         if (registeredEndpoints is not null
             && (handler.PooledConnectionLifetime < TimeSpan.Zero || handler.PooledConnectionLifetime > MaxRegisteredLifetime))
@@ -159,6 +140,41 @@ public static class MyelinHandler
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(name);
         return new MyelinPolicyHandler(options, name) { InnerHandler = CreateHandler(resolver, registeredEndpoints) };
+    }
+
+    /// <summary>Resolves the host of a connection, and refuses it unless every address is permitted.</summary>
+    private static async ValueTask<IPAddress[]> ResolvePermittedAsync(
+        SocketsHttpConnectionContext context,
+        IHostResolver resolver,
+        IRegisteredEndpoints? registeredEndpoints,
+        CancellationToken cancellationToken)
+    {
+        var host = context.DnsEndPoint.Host;
+        var port = context.DnsEndPoint.Port;
+        var addresses = await resolver.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
+        if (!await IsPermittedAsync(host, port, context.InitialRequestMessage.RequestUri, addresses, registeredEndpoints, cancellationToken)
+                .ConfigureAwait(false))
+        {
+            throw new OutboundRefusedException(RefusalReasons.AddressRefused, host);
+        }
+
+        return addresses;
+    }
+
+    /// <summary>Connects to one of the addresses, which the caller has checked: nothing is resolved here.</summary>
+    internal static async ValueTask<Stream> ConnectAsync(IPAddress[] addresses, int port, CancellationToken cancellationToken)
+    {
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(addresses, port, cancellationToken).ConfigureAwait(false);
+            return new NetworkStream(socket, true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Whether a connection may use every resolved address: public ones, or private ones for a registered https endpoint.</summary>

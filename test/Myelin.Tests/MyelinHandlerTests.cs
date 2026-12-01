@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace UnambitiousFx.Myelin.Tests;
@@ -79,6 +81,41 @@ public class MyelinHandlerTests
 
         // Assert (Then)
         Assert.Equal(RefusalReasons.AddressRefused, refusal.Reason);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_WithListeningAddress_ReturnsAStreamToIt()
+    {
+        // Arrange (Given): a loopback listener, the only socket involved.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        // Act (When)
+        await using var stream = await MyelinHandler.ConnectAsync([IPAddress.Loopback], port, Ct);
+        using var accepted = await listener.AcceptTcpClientAsync(Ct);
+        await stream.WriteAsync("x"u8.ToArray(), Ct);
+
+        // Assert (Then)
+        var received = new byte[1];
+        await accepted.GetStream().ReadExactlyAsync(received, Ct);
+        Assert.Equal("x"u8.ToArray(), received);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_WithCancelledToken_DoesNotConnect()
+    {
+        // Arrange (Given)
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        // Act (When)
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await MyelinHandler.ConnectAsync([IPAddress.Loopback], port, new CancellationToken(true)));
+
+        // Assert (Then)
+        Assert.False(listener.Pending());
     }
 
     [Fact]
