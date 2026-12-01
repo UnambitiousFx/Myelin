@@ -69,3 +69,17 @@ internal sealed class OneHostHandler(string host, Func<HttpRequestMessage, HttpR
         return request.RequestUri!.Host == host ? Task.FromResult(respond(request)) : base.SendAsync(request, cancellationToken);
     }
 }
+
+internal static class Handlers
+{
+    /// <summary>The socket handler under every delegating one.</summary>
+    public static SocketsHttpHandler PrimaryOf(HttpMessageHandler handler)
+    {
+        while (handler is DelegatingHandler delegating)
+        {
+            handler = delegating.InnerHandler!;
+        }
+
+        return (SocketsHttpHandler)handler;
+    }
+}

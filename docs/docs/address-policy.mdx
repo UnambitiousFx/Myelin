@@ -62,11 +62,12 @@ notations (`0x7f000001`, `2130706433`) are already `127.0.0.1` by then.
 
 ## DNS rebinding
 
-The connection handler (`MyelinHandler.Create`) resolves the host **itself**, checks every answer, then opens the
+The connection handler (`MyelinHandler.CreateHandler`) resolves the host **itself**, checks every answer, then opens the
 socket on exactly those addresses. The socket layer never resolves the name again, so a server that answers a public
 address to the check and a private one to the connection gains nothing.
 
 Proxies are disabled for the same reason: a proxy would connect to an address this check never sees.
+HTTP/3 too: see [No HTTP/3](./http-client-factory.mdx#no-http3).
 
 ## Custom resolution
 

@@ -5,7 +5,7 @@ using UnambitiousFx.Myelin;
 // Typical SSRF targets: each is refused before any byte leaves the machine, so this sample needs no network.
 // CI publishes it with NativeAOT and checks every line.
 var client = new SafeHttpClient(
-    new HttpMessageInvoker(MyelinHandler.Create()),
+    new HttpMessageInvoker(MyelinHandler.CreateHandler()),
     new MyelinOptions { UserAgent = "Myelin-Example/1.0" },
     NullLogger<SafeHttpClient>.Instance);
 

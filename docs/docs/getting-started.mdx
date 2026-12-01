@@ -86,6 +86,7 @@ A 4xx or 5xx is returned in `OutboundResponse.Status`, not thrown. Only a refusa
 | `user_info` | The URL carries credentials. |
 | `host_not_allowed` | The host is not in `AllowedHosts`. |
 | `address_refused` | The host resolves to nothing, or to at least one refused address. |
+| `http3_refused` | The request accepts only HTTP/3 (`RequestVersionExact` or `RequestVersionOrHigher` with version 3.0). |
 | `too_many_redirects` | More redirects than `MaxRedirects`. |
 | `redirect_without_location` | A 3xx without `Location`. |
 | `redirect_refused` | A redirect answered a request that is never redirected. |

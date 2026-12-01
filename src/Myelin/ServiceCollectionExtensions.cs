@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -29,7 +30,7 @@ public static class ServiceCollectionExtensions
         {
             var options = sp.GetRequiredService<IOptions<MyelinOptions>>().Value;
             return new SafeHttpClient(
-                new HttpMessageInvoker(MyelinHandler.Create(sp.GetRequiredService<IHostResolver>(), options.RegisteredEndpoints?.Invoke(sp))),
+                new HttpMessageInvoker(MyelinHandler.CreateHandler(sp.GetRequiredService<IHostResolver>(), options.RegisteredEndpoints?.Invoke(sp))),
                 options,
                 sp.GetRequiredService<ILogger<SafeHttpClient>>());
         });
@@ -37,9 +38,9 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    ///     Makes a client built by <c>IHttpClientFactory</c> SSRF-safe: its primary handler becomes
-    ///     <see cref="MyelinHandler.Create(IHostResolver?)" /> (public addresses only, no automatic redirect, no proxy), and every request
-    ///     is checked for HTTPS, credentials and the allow-list. A refusal throws <see cref="OutboundRefusedException" />.
+    ///     Makes a client built by <c>IHttpClientFactory</c> SSRF-safe: its primary handler becomes the connection handler of
+    ///     <see cref="MyelinHandler.CreateHandler(IHostResolver?)" /> (public addresses only, no automatic redirect, no proxy), and every request
+    ///     is checked for HTTPS, credentials and the allow-list, and kept off HTTP/3. A refusal throws <see cref="OutboundRefusedException" />.
     /// </summary>
     /// <param name="builder">The client builder from <c>AddHttpClient</c>.</param>
     /// <param name="configure">Configures the <see cref="MyelinOptions" /> of this client only; <c>Timeout</c> and <c>MaxRedirects</c> do not apply (use <see cref="HttpClient.Timeout" />; redirects are returned, not followed).</param>
@@ -54,10 +55,16 @@ public static class ServiceCollectionExtensions
 
         builder.Services.TryAddSingleton<IHostResolver, DnsHostResolver>();
         var name = builder.Name;
-        builder.ConfigurePrimaryHttpMessageHandler(sp => MyelinHandler.Create(
+        builder.ConfigurePrimaryHttpMessageHandler(sp => MyelinHandler.CreateSockets(
             sp.GetRequiredService<IHostResolver>(),
             sp.GetRequiredService<IOptionsMonitor<MyelinOptions>>().Get(name).RegisteredEndpoints?.Invoke(sp)));
         builder.AddHttpMessageHandler(sp => new MyelinPolicyHandler(sp.GetRequiredService<IOptionsMonitor<MyelinOptions>>(), name));
+
+        // Post-configured so it stays innermost, below handlers added later that could ask for HTTP/3. Not wrapped around the
+        // primary handler (hence CreateSockets): UseSocketsHttpHandler would replace the wrapper, and the address checks with it.
+        builder.Services.PostConfigure<HttpClientFactoryOptions>(
+            name,
+            o => o.HttpMessageHandlerBuilderActions.Add(b => b.AdditionalHandlers.Add(new Http3Guard())));
         return builder;
     }
 }

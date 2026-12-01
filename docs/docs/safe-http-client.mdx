@@ -52,7 +52,7 @@ Never the path or the query: they may carry a token.
 
 ```csharp
 var http = new SafeHttpClient(
-    new HttpMessageInvoker(MyelinHandler.Create()),
+    new HttpMessageInvoker(MyelinHandler.CreateHandler()),
     new MyelinOptions { AllowedHosts = ["api.example.com"] },
     NullLogger<SafeHttpClient>.Instance);
 ```

@@ -21,7 +21,7 @@ public sealed class OutboundRefusedException(string reason, string host)
     /// <exception cref="ArgumentNullException"><paramref name="exception" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <see cref="SafeHttpClient" />, <c>UseMyelin()</c> and <see cref="MyelinHandler.CreateGuarded" /> throw the refusal
-    ///     itself. A client directly over <see cref="MyelinHandler.Create(IHostResolver?)" /> wraps it in an
+    ///     itself. A client directly over <see cref="MyelinHandler.CreateHandler(IHostResolver?)" /> wraps it in an
     ///     <see cref="HttpRequestException" />, and a handler added on top of any of them may wrap it again.
     /// </remarks>
     public static OutboundRefusedException? Find(Exception exception)
@@ -53,6 +53,9 @@ public static class RefusalReasons
 
     /// <summary>The host resolves to no address, or to at least one address <see cref="AddressPolicy" /> refuses.</summary>
     public const string AddressRefused = "address_refused";
+
+    /// <summary>The request accepts only HTTP/3 or higher, whose connection (QUIC) the address checks never see.</summary>
+    public const string Http3Refused = "http3_refused";
 
     /// <summary>The redirect chain is longer than <see cref="MyelinOptions.MaxRedirects" />.</summary>
     public const string TooManyRedirects = "too_many_redirects";

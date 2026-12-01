@@ -49,7 +49,7 @@ public class OutboundRefusedExceptionTests
     public async Task Find_WithConnectionRefusedByTheBareHandler_ReturnsTheRefusal()
     {
         // Arrange (Given): no policy handler on top, so the transport wraps the refusal.
-        using var client = new HttpClient(MyelinHandler.Create(new FixedResolver("169.254.169.254")));
+        using var client = new HttpClient(MyelinHandler.CreateHandler(new FixedResolver("169.254.169.254")));
         var exception = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://api.example.com/", Ct));
 
         // Act (When)

@@ -162,10 +162,10 @@ public class RegisteredEndpointsTests
     }
 
     [Fact]
-    public async Task Create_WithRegisteredEndpointRebindingToLoopback_RefusesTheConnection()
+    public async Task CreateHandler_WithRegisteredEndpointRebindingToLoopback_RefusesTheConnection()
     {
         // Arrange (Given): the registered name now answers loopback.
-        using var handler = MyelinHandler.Create(new FixedResolver("127.0.0.1"), new RegisteredSet((Worker, 8443)));
+        using var handler = MyelinHandler.CreateHandler(new FixedResolver("127.0.0.1"), new RegisteredSet((Worker, 8443)));
 
         // Act (When)
         var refusal = await Assert.ThrowsAsync<OutboundRefusedException>(() => Client(handler).GetAsync(WorkerUrl, 1024, Ct));
@@ -176,12 +176,12 @@ public class RegisteredEndpointsTests
     }
 
     [Fact]
-    public async Task Create_WithEndpointRevokedAtRuntime_RefusesTheNextConnection()
+    public async Task CreateHandler_WithEndpointRevokedAtRuntime_RefusesTheNextConnection()
     {
         // Arrange (Given)
         var registered = new RegisteredSet((Worker, 8443));
         var resolver = new FixedResolver("10.0.0.1");
-        using var handler = MyelinHandler.Create(resolver, registered);
+        using var handler = MyelinHandler.CreateHandler(resolver, registered);
         Assert.True(await IsPermitted(WorkerUrl, registered, "10.0.0.1"));
 
         // Act (When)
@@ -194,12 +194,12 @@ public class RegisteredEndpointsTests
     }
 
     [Fact]
-    public async Task Create_WithRedirectFromRegisteredToOtherPrivateHost_RefusesTheRedirect()
+    public async Task CreateHandler_WithRedirectFromRegisteredToOtherPrivateHost_RefusesTheRedirect()
     {
         // Arrange (Given): the registered worker answers itself and redirects to a host on the same private network.
         var registered = new RegisteredSet((Worker, 8443));
         var resolver = new FixedResolver("10.0.0.2");
-        using var myelin = MyelinHandler.Create(resolver, registered);
+        using var myelin = MyelinHandler.CreateHandler(resolver, registered);
         using var handler = new OneHostHandler(Worker, _ => Responses.Redirect("https://admin.lan/"), myelin);
 
         // Act (When)
@@ -212,15 +212,15 @@ public class RegisteredEndpointsTests
     }
 
     [Fact]
-    public void Create_WithRegisteredEndpoints_BoundsPooledConnectionLifetime()
+    public void CreateHandler_WithRegisteredEndpoints_BoundsPooledConnectionLifetime()
     {
         // Act (When)
-        using var registered = MyelinHandler.Create(null, new RegisteredSet());
-        using var plain = MyelinHandler.Create();
+        using var registered = MyelinHandler.CreateHandler(null, new RegisteredSet());
+        using var plain = MyelinHandler.CreateHandler();
 
         // Assert (Then)
-        Assert.Equal(TimeSpan.FromMinutes(1), registered.PooledConnectionLifetime);
-        Assert.Equal(Timeout.InfiniteTimeSpan, plain.PooledConnectionLifetime);
+        Assert.Equal(TimeSpan.FromMinutes(1), Handlers.PrimaryOf(registered).PooledConnectionLifetime);
+        Assert.Equal(Timeout.InfiniteTimeSpan, Handlers.PrimaryOf(plain).PooledConnectionLifetime);
     }
 
     [Fact]
@@ -275,19 +275,9 @@ public class RegisteredEndpointsTests
         Assert.Equal(RefusalReasons.AddressRefused, workers.Reason);
         Assert.Equal(RefusalReasons.AddressRefused, plain.Reason);
         Assert.Equal([(Worker, 8443)], registered.Asked);
-        var primary = PrimaryOf(provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler("workers"));
+        var primary = Handlers.PrimaryOf(provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler("workers"));
         Assert.Same(certificate, primary.SslOptions.ClientCertificates![0]);
         Assert.NotNull(primary.SslOptions.RemoteCertificateValidationCallback);
         Assert.NotNull(primary.ConnectCallback);
-    }
-
-    private static SocketsHttpHandler PrimaryOf(HttpMessageHandler handler)
-    {
-        while (handler is DelegatingHandler delegating)
-        {
-            handler = delegating.InnerHandler!;
-        }
-
-        return (SocketsHttpHandler)handler;
     }
 }

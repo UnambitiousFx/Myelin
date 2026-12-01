@@ -8,23 +8,30 @@ namespace UnambitiousFx.Myelin;
 public static class MyelinHandler
 {
     /// <summary>
-    ///     Creates a <see cref="SocketsHttpHandler" /> that resolves each host itself, refuses it when any answer is an
+    ///     Creates a handler that resolves each host itself, refuses it when any answer is an
     ///     address <see cref="AddressPolicy" /> refuses, and connects only to the addresses it checked, so a second,
     ///     different DNS answer (DNS rebinding) is never what the connection uses.
     /// </summary>
     /// <param name="resolver">The resolver; <see cref="DnsHostResolver" /> when <see langword="null" />.</param>
     /// <returns>
     ///     A handler with automatic redirects, cookies and proxies off: a redirect must be checked like the first request,
-    ///     and a proxy would make the connection to an address this check never sees.
+    ///     and a proxy would make the connection to an address this check never sees. HTTP/3 is off too, its connection (QUIC) being
+    ///     one the check never sees: a request that accepts HTTP/2 is sent with it, one that accepts only HTTP/3 is refused.
     /// </returns>
-    /// <remarks>A refused connection surfaces as an <see cref="HttpRequestException" /> wrapping an <see cref="OutboundRefusedException" />; get it with <see cref="OutboundRefusedException.Find" />.</remarks>
-    public static SocketsHttpHandler Create(IHostResolver? resolver = null)
+    /// <remarks>
+    ///     A refused connection surfaces as an <see cref="HttpRequestException" /> wrapping an <see cref="OutboundRefusedException" />, which
+    ///     <see cref="OutboundRefusedException.Find" /> gets;
+    ///     a request refused for HTTP/3, before any connection, throws the <see cref="OutboundRefusedException" /> itself.
+    ///     With <c>IHttpClientFactory</c>, use <c>UseMyelin</c> instead of setting this as the primary handler: <c>UseSocketsHttpHandler</c>
+    ///     would replace it, and the address checks with it.
+    /// </remarks>
+    public static HttpMessageHandler CreateHandler(IHostResolver? resolver = null)
     {
-        return Create(resolver, null);
+        return CreateHandler(resolver, null);
     }
 
     /// <summary>
-    ///     Creates the handler of <see cref="Create(IHostResolver?)" />, letting the registered endpoints also reach
+    ///     Creates the handler of <see cref="CreateHandler(IHostResolver?)" />, letting the registered endpoints also reach
     ///     private-use, shared (CGNAT) and unique-local addresses (<see cref="AddressPolicy.IsAllowedForRegisteredEndpoint" />).
     /// </summary>
     /// <param name="resolver">The resolver; <see cref="DnsHostResolver" /> when <see langword="null" />.</param>
@@ -36,8 +43,21 @@ public static class MyelinHandler
     ///     The handler. With registered endpoints, pooled connections live one minute at most, so no new request reaches a
     ///     revoked endpoint after that time; a request already in progress is not cancelled.
     /// </returns>
-    /// <remarks>A refused connection surfaces as an <see cref="HttpRequestException" /> wrapping an <see cref="OutboundRefusedException" />; get it with <see cref="OutboundRefusedException.Find" />.</remarks>
-    public static SocketsHttpHandler Create(IHostResolver? resolver, IRegisteredEndpoints? registeredEndpoints)
+    /// <remarks>
+    ///     A refused connection surfaces as an <see cref="HttpRequestException" /> wrapping an <see cref="OutboundRefusedException" />, which
+    ///     <see cref="OutboundRefusedException.Find" /> gets;
+    ///     a request refused for HTTP/3, before any connection, throws the <see cref="OutboundRefusedException" /> itself.
+    /// </remarks>
+    public static HttpMessageHandler CreateHandler(IHostResolver? resolver, IRegisteredEndpoints? registeredEndpoints)
+    {
+        return new Http3Guard { InnerHandler = CreateSockets(resolver, registeredEndpoints) };
+    }
+
+    /// <summary>
+    ///     The handler under <see cref="CreateHandler(IHostResolver?, IRegisteredEndpoints?)" />, without the <see cref="Http3Guard" />: only
+    ///     for callers that add the guard themselves, right above it.
+    /// </summary>
+    internal static SocketsHttpHandler CreateSockets(IHostResolver? resolver, IRegisteredEndpoints? registeredEndpoints)
     {
         var hosts = resolver ?? new DnsHostResolver();
         var handler = new SocketsHttpHandler
@@ -82,20 +102,21 @@ public static class MyelinHandler
     /// <summary>
     ///     Creates the handler of an <see cref="HttpClient" /> built by hand: the URL policy (HTTPS, no credentials in the URL,
     ///     <see cref="MyelinOptions.AllowedHosts" />) and the <see cref="MyelinOptions.UserAgent" /> on top of
-    ///     <see cref="Create(IHostResolver?, IRegisteredEndpoints?)" />. For a body too large to buffer, read with
+    ///     <see cref="CreateHandler(IHostResolver?, IRegisteredEndpoints?)" />. For a body too large to buffer, read with
     ///     <see cref="HttpCompletionOption.ResponseHeadersRead" />.
     /// </summary>
     /// <param name="options">The options, read on every request: a reloaded allow-list applies to the next one.</param>
     /// <param name="name">The options name; <see cref="Options.DefaultName" /> for those of <c>AddMyelin</c>.</param>
     /// <param name="resolver">The resolver; <see cref="DnsHostResolver" /> when <see langword="null" />.</param>
     /// <param name="registeredEndpoints">
-    ///     The registered endpoints, as in <see cref="Create(IHostResolver?, IRegisteredEndpoints?)" />;
+    ///     The registered endpoints, as in <see cref="CreateHandler(IHostResolver?, IRegisteredEndpoints?)" />;
     ///     <see cref="MyelinOptions.AllowRegisteredEndpoints" /> does not apply here.
     /// </param>
     /// <returns>The handler; keep one <see cref="HttpClient" /> over it for the application's lifetime.</returns>
     /// <remarks>
     ///     A refusal throws <see cref="OutboundRefusedException" />, for a URL before any connection. Redirects are returned, not
-    ///     followed. <see cref="MyelinOptions.Timeout" /> and <see cref="MyelinOptions.MaxRedirects" /> do not apply, and the body
+    ///     followed. HTTP/3 is never used: a request that accepts HTTP/2 is sent with it, one that accepts only HTTP/3 is refused.
+    ///     <see cref="MyelinOptions.Timeout" /> and <see cref="MyelinOptions.MaxRedirects" /> do not apply, and the body
     ///     size is not limited.
     /// </remarks>
     public static HttpMessageHandler CreateGuarded(
@@ -106,7 +127,7 @@ public static class MyelinHandler
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(name);
-        return new MyelinPolicyHandler(options, name) { InnerHandler = Create(resolver, registeredEndpoints) };
+        return new MyelinPolicyHandler(options, name) { InnerHandler = CreateHandler(resolver, registeredEndpoints) };
     }
 
     /// <summary>Whether a connection may use every resolved address: public ones, or private ones for a registered https endpoint.</summary>

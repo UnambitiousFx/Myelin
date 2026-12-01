@@ -40,7 +40,7 @@ services.AddHttpClient("workers")
 ```
 
 `AddMyelin(o => o.AllowRegisteredEndpoints(...))` does the same for `SafeHttpClient`; a handler built by hand takes the
-set in `MyelinHandler.Create(resolver, registeredEndpoints)` or `MyelinHandler.CreateGuarded`.
+set in `MyelinHandler.CreateHandler(resolver, registeredEndpoints)` or `MyelinHandler.CreateGuarded`.
 
 The host is passed in its IDN (punycode) form, as the URL gives it; the port is 443 when the URL has none. Match both
 exactly: no wildcard, no path prefix.

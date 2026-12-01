@@ -16,9 +16,10 @@ builder.Services
 
 The client then:
 
-- uses `MyelinHandler.Create` as its primary handler: public addresses only, checked after resolution, no proxy, no
+- uses the connection handler of `MyelinHandler.CreateHandler` as its primary handler: public addresses only, checked after resolution, no proxy, no
   cookies;
 - checks every request for HTTPS, credentials in the URL and the allow-list;
+- never uses HTTP/3 (see [below](#no-http3));
 - sends `UserAgent` when the request has none;
 - throws `OutboundRefusedException` on a refusal, as `SafeHttpClient` does.
 
@@ -44,6 +45,35 @@ services.AddHttpClient("previews").UseMyelin(); // any public host
 
 Both share the registered `IHostResolver`.
 
+## No HTTP/3
+
+HTTP/3 runs over QUIC, which resolves and connects without the address checks; an `Alt-Svc` response header can even pick
+another host. `UseMyelin()`, `CreateGuarded` and `CreateHandler` therefore never send over it:
+
+| Request | Sent as |
+|---|---|
+| `3.0`, `RequestVersionOrLower` | `2.0`, `RequestVersionOrLower` |
+| `2.0`, `RequestVersionOrHigher` | `2.0`, `RequestVersionExact` |
+| `1.1`, `RequestVersionOrHigher` | `2.0`, `RequestVersionOrLower` |
+| `3.0`, `RequestVersionExact` or `RequestVersionOrHigher` | Refused: `http3_refused` |
+
+`SafeHttpClient` only sends HTTP/1.1.
+
+## Tuning the socket handler
+
+`MyelinHandler.CreateHandler` (`Create`, a `SocketsHttpHandler`, before 2.0) returns an `HttpMessageHandler`. To set TLS or pooling options, use
+the factory: `UseMyelin()` keeps a `SocketsHttpHandler` as the primary handler, and HTTP/3 stays off.
+
+```csharp
+services.AddHttpClient("webhooks")
+    .UseMyelin()
+    .UseSocketsHttpHandler((handler, _) => handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5));
+```
+
+Never set `MyelinHandler.CreateHandler()` yourself as a factory client's primary handler and then call `UseSocketsHttpHandler`: the
+factory replaces any primary handler that is not a `SocketsHttpHandler`, and **every address check goes with it**. This
+pattern, with `Create()`, kept the checks before 2.0; replace it with `UseMyelin()`.
+
 ## Without the factory: streaming a large download
 
 When a body is too large to buffer and `IHttpClientFactory` does not fit, build one long-lived `HttpClient` over
@@ -68,7 +98,7 @@ await using var body = await response.Content.ReadAsStreamAsync(ct);
 ## Finding a wrapped refusal
 
 `UseMyelin()` and `CreateGuarded` throw `OutboundRefusedException` itself. It can still reach you wrapped: a client built
-directly over `MyelinHandler.Create` gets it inside an `HttpRequestException`, and a handler you add on top (a retry
+directly over `MyelinHandler.CreateHandler` gets it inside an `HttpRequestException`, and a handler you add on top (a retry
 policy) may wrap it again. `OutboundRefusedException.Find` looks through the whole `InnerException` chain, so a refusal is
 never mistaken for an unreachable server:
 
