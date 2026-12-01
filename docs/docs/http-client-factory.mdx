@@ -43,3 +43,24 @@ services.AddHttpClient("previews").UseMyelin(); // any public host
 ```
 
 Both share the registered `IHostResolver`.
+
+## Without the factory: streaming a large download
+
+When a body is too large to buffer and `IHttpClientFactory` does not fit, build one long-lived `HttpClient` over
+`MyelinHandler.CreateGuarded`. It applies the same checks as `UseMyelin()`:
+
+```csharp
+// optionsMonitor: IOptionsMonitor<MyelinOptions>; Options.DefaultName is what AddMyelin() configures.
+var http = new HttpClient(MyelinHandler.CreateGuarded(optionsMonitor, Options.DefaultName))
+{
+    Timeout = TimeSpan.FromSeconds(30),
+};
+
+using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+await using var body = await response.Content.ReadAsStreamAsync(ct);
+```
+
+`AllowedHosts` and `UserAgent` are read on every request, so a configuration reload applies to the next one. With
+`ResponseHeadersRead`, `HttpClient.Timeout` ends once the headers arrive: bound the reading yourself, with a
+`CancellationToken` for the time and a byte count for the size. Pass registered endpoints as an argument:
+`AllowRegisteredEndpoints` does not apply to a handler built by hand.

@@ -29,7 +29,7 @@ public sealed class MyelinOptions
     ///     keeps the default policy, and loopback, link-local, cloud metadata and multicast stay refused for all.
     /// </summary>
     /// <param name="registeredEndpoints">Gets the registered endpoints from the service provider of <c>AddMyelin</c> or <c>UseMyelin</c>.</param>
-    /// <remarks>Applies to <c>AddMyelin</c> and <c>UseMyelin</c>; a handler built by hand takes them in <see cref="MyelinHandler.Create(IHostResolver?, IRegisteredEndpoints?)" />.</remarks>
+    /// <remarks>Applies to <c>AddMyelin</c> and <c>UseMyelin</c>; a handler built by hand takes them in <see cref="MyelinHandler.Create(IHostResolver?, IRegisteredEndpoints?)" /> or <see cref="MyelinHandler.CreateGuarded" />.</remarks>
     public void AllowRegisteredEndpoints(Func<IServiceProvider, IRegisteredEndpoints> registeredEndpoints)
     {
         ArgumentNullException.ThrowIfNull(registeredEndpoints);

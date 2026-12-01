@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.Extensions.Options;
 
 namespace UnambitiousFx.Myelin;
 
@@ -76,6 +77,36 @@ public static class MyelinHandler
         }
 
         return handler;
+    }
+
+    /// <summary>
+    ///     Creates the handler of an <see cref="HttpClient" /> built by hand: the URL policy (HTTPS, no credentials in the URL,
+    ///     <see cref="MyelinOptions.AllowedHosts" />) and the <see cref="MyelinOptions.UserAgent" /> on top of
+    ///     <see cref="Create(IHostResolver?, IRegisteredEndpoints?)" />. For a body too large to buffer, read with
+    ///     <see cref="HttpCompletionOption.ResponseHeadersRead" />.
+    /// </summary>
+    /// <param name="options">The options, read on every request: a reloaded allow-list applies to the next one.</param>
+    /// <param name="name">The options name; <see cref="Options.DefaultName" /> for those of <c>AddMyelin</c>.</param>
+    /// <param name="resolver">The resolver; <see cref="DnsHostResolver" /> when <see langword="null" />.</param>
+    /// <param name="registeredEndpoints">
+    ///     The registered endpoints, as in <see cref="Create(IHostResolver?, IRegisteredEndpoints?)" />;
+    ///     <see cref="MyelinOptions.AllowRegisteredEndpoints" /> does not apply here.
+    /// </param>
+    /// <returns>The handler; keep one <see cref="HttpClient" /> over it for the application's lifetime.</returns>
+    /// <remarks>
+    ///     A refusal throws <see cref="OutboundRefusedException" />, for a URL before any connection. Redirects are returned, not
+    ///     followed. <see cref="MyelinOptions.Timeout" /> and <see cref="MyelinOptions.MaxRedirects" /> do not apply, and the body
+    ///     size is not limited.
+    /// </remarks>
+    public static HttpMessageHandler CreateGuarded(
+        IOptionsMonitor<MyelinOptions> options,
+        string name,
+        IHostResolver? resolver = null,
+        IRegisteredEndpoints? registeredEndpoints = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(name);
+        return new MyelinPolicyHandler(options, name) { InnerHandler = Create(resolver, registeredEndpoints) };
     }
 
     /// <summary>Whether a connection may use every resolved address: public ones, or private ones for a registered https endpoint.</summary>

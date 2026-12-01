@@ -83,6 +83,7 @@ builder.Services.AddHttpClient<WebhookSender>().UseMyelin(o => o.AllowedHosts = 
 |---|---|
 | `SafeHttpClient` | `GetAsync` (redirects revalidated), `PostJsonAsync`, `SendOnceAsync`; bodies read within `maxBytes`. |
 | `MyelinHandler.Create(resolver?)` | The `SocketsHttpHandler` that resolves, checks and connects. |
+| `MyelinHandler.CreateGuarded(options, name, …)` | The same plus the URL policy, for an `HttpClient` built by hand (streaming). |
 | `AddressPolicy.IsAllowed(IPAddress)` | The address check on its own. |
 | `MyelinOptions` | `AllowedHosts`, `UserAgent`, `Timeout`, `MaxRedirects`. |
 | `OutboundRefusedException` | `Reason` (see `RefusalReasons`) and `Host`. |
