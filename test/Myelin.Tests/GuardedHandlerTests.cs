@@ -132,4 +132,45 @@ public class GuardedHandlerTests
         // Assert (Then)
         Assert.Equal(expected, sent);
     }
+
+    [Fact]
+    public void PolicyHandler_WithAllowedSynchronousRequest_SendsItWithTheUserAgent()
+    {
+        // Arrange (Given)
+        using var provider = Provider("downloads", o => o.UserAgent = "MyApp/1.0");
+        string? sent = null;
+        var stub = new StubHandler(r =>
+        {
+            sent = r.Headers.UserAgent.ToString();
+            return Responses.Ok("body");
+        });
+        using var client = new HttpClient(new MyelinPolicyHandler(Monitor(provider), "downloads") { InnerHandler = stub });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.com/");
+
+        // Act (When)
+        using var response = client.Send(request, Ct);
+
+        // Assert (Then)
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.Equal("MyApp/1.0", sent);
+        Assert.Equal([new Uri("https://api.example.com/")], stub.Requested);
+    }
+
+    [Fact]
+    public async Task PolicyHandler_WithoutUrl_RefusesTheRequest()
+    {
+        // Arrange (Given): HttpClient would reject it first, an invoker does not.
+        using var provider = Provider("downloads", _ => { });
+        var stub = new StubHandler(_ => Responses.Ok("body"));
+        using var invoker = new HttpMessageInvoker(new MyelinPolicyHandler(Monitor(provider), "downloads") { InnerHandler = stub });
+        using var request = new HttpRequestMessage();
+
+        // Act (When)
+        var refusal = await Assert.ThrowsAsync<OutboundRefusedException>(() => invoker.SendAsync(request, Ct));
+
+        // Assert (Then)
+        Assert.Equal(RefusalReasons.NotHttps, refusal.Reason);
+        Assert.Empty(refusal.Host);
+        Assert.Empty(stub.Requested);
+    }
 }

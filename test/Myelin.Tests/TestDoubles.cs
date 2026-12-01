@@ -9,10 +9,15 @@ internal sealed class StubHandler(params Func<HttpRequestMessage, HttpResponseMe
 
     public List<Uri> Requested { get; } = [];
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requested.Add(request.RequestUri!);
-        return Task.FromResult(responses[Math.Min(_next++, responses.Length - 1)](request));
+        return responses[Math.Min(_next++, responses.Length - 1)](request);
+    }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Send(request, cancellationToken));
     }
 }
 
