@@ -10,7 +10,7 @@ SSRF-safe outbound HTTP. Namespace: `UnambitiousFx.Myelin`.
 ## Rules
 
 - Never fetch a user-supplied or configurable URL with a plain `HttpClient`. Use `SafeHttpClient`, or a client
-  registered with `.UseMyelin()`.
+  registered with `.UseMyelin()` or built over `MyelinHandler.CreateGuarded`.
 - Never validate a URL by its text (`url.Host != "localhost"`): Myelin checks the resolved addresses, which is the only
   check that holds against encodings, DNS rebinding and redirects.
 - Catch `OutboundRefusedException` where the URL enters the system; its `Reason` is one of `RefusalReasons`. A 4xx or
@@ -48,6 +48,10 @@ builder.Services.AddHttpClient<WebhookSender>().UseMyelin(o => o.AllowedHosts = 
 ```
 
 The client refuses unsafe URLs and addresses, and returns redirects instead of following them.
+
+To stream a body too large to buffer without the factory, keep one
+`new HttpClient(MyelinHandler.CreateGuarded(optionsMonitor, Options.DefaultName))`: same checks. Read with
+`HttpCompletionOption.ResponseHeadersRead` and bound the time (`CancellationToken`) and the bytes yourself.
 
 ## Registered endpoints
 

@@ -8,7 +8,7 @@
   ],
   "rules": [
     "Register with services.AddMyelin(o => ...) and inject SafeHttpClient, or add .UseMyelin() to an AddHttpClient registration.",
-    "Never fetch a user-supplied URL with a plain HttpClient: use SafeHttpClient or a UseMyelin() client.",
+    "Never fetch a user-supplied URL with a plain HttpClient: use SafeHttpClient, a UseMyelin() client or one built over MyelinHandler.CreateGuarded.",
     "A refusal throws OutboundRefusedException with Reason (RefusalReasons constants) and Host; 4xx/5xx statuses are returned, not thrown.",
     "SafeHttpClient.GetAsync follows and revalidates redirects; PostJsonAsync and SendOnceAsync never follow one; UseMyelin() clients return redirects to the caller.",
     "Replace IHostResolver to make tests deterministic; never disable the address checks."
