@@ -64,3 +64,22 @@ await using var body = await response.Content.ReadAsStreamAsync(ct);
 `ResponseHeadersRead`, `HttpClient.Timeout` ends once the headers arrive: bound the reading yourself, with a
 `CancellationToken` for the time and a byte count for the size. Pass registered endpoints as an argument:
 `AllowRegisteredEndpoints` does not apply to a handler built by hand.
+
+## Finding a wrapped refusal
+
+`UseMyelin()` and `CreateGuarded` throw `OutboundRefusedException` itself. It can still reach you wrapped: a client built
+directly over `MyelinHandler.Create` gets it inside an `HttpRequestException`, and a handler you add on top (a retry
+policy) may wrap it again. `OutboundRefusedException.Find` looks through the whole `InnerException` chain, so a refusal is
+never mistaken for an unreachable server:
+
+```csharp
+try
+{
+    using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+    // ...
+}
+catch (Exception e) when (OutboundRefusedException.Find(e) is { } refused)
+{
+    return Refused(refused.Reason);
+}
+```

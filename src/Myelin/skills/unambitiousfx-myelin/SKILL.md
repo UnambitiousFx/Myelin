@@ -14,7 +14,8 @@ SSRF-safe outbound HTTP. Namespace: `UnambitiousFx.Myelin`.
 - Never validate a URL by its text (`url.Host != "localhost"`): Myelin checks the resolved addresses, which is the only
   check that holds against encodings, DNS rebinding and redirects.
 - Catch `OutboundRefusedException` where the URL enters the system; its `Reason` is one of `RefusalReasons`. A 4xx or
-  5xx is not an exception: read `OutboundResponse.Status`.
+  5xx is not an exception: read `OutboundResponse.Status`. Over `MyelinHandler.Create` or a handler that wraps
+  exceptions, use `catch (Exception e) when (OutboundRefusedException.Find(e) is { } refused)`.
 - Always pass a `maxBytes` that fits the use (an icon: a few hundred KB; a webhook answer: a few KB).
 - Do not log the URL of a refused request: it may carry a token. Myelin already logs host and reason.
 

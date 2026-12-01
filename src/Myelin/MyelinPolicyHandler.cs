@@ -16,7 +16,7 @@ internal sealed class MyelinPolicyHandler(IOptionsMonitor<MyelinOptions> options
         {
             return base.Send(request, cancellationToken);
         }
-        catch (HttpRequestException e) when (SafeHttpClient.RefusalIn(e) is { } refused)
+        catch (HttpRequestException e) when (OutboundRefusedException.Find(e) is { } refused)
         {
             // Surface the refusal itself rather than the transport exception that wraps it.
             throw refused;
@@ -30,7 +30,7 @@ internal sealed class MyelinPolicyHandler(IOptionsMonitor<MyelinOptions> options
         {
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
-        catch (HttpRequestException e) when (SafeHttpClient.RefusalIn(e) is { } refused)
+        catch (HttpRequestException e) when (OutboundRefusedException.Find(e) is { } refused)
         {
             // Surface the refusal itself rather than the transport exception that wraps it.
             throw refused;
