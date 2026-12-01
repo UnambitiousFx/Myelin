@@ -11,6 +11,32 @@ public sealed class OutboundRefusedException(string reason, string host)
 
     /// <summary>The host of the refused request.</summary>
     public string Host { get; } = host;
+
+    /// <summary>
+    ///     Finds the refusal in an exception and its <see cref="Exception.InnerException" /> chain, at any depth, to tell
+    ///     "refused by policy" from "the server could not be reached".
+    /// </summary>
+    /// <param name="exception">The exception a request threw.</param>
+    /// <returns>The outermost refusal of the chain, or <see langword="null" /> when it holds none.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="exception" /> is <see langword="null" />.</exception>
+    /// <remarks>
+    ///     <see cref="SafeHttpClient" />, <c>UseMyelin()</c> and <see cref="MyelinHandler.CreateGuarded" /> throw the refusal
+    ///     itself. A client directly over <see cref="MyelinHandler.Create(IHostResolver?)" /> wraps it in an
+    ///     <see cref="HttpRequestException" />, and a handler added on top of any of them may wrap it again.
+    /// </remarks>
+    public static OutboundRefusedException? Find(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is OutboundRefusedException refused)
+            {
+                return refused;
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>The values of <see cref="OutboundRefusedException.Reason" />.</summary>

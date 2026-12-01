@@ -163,7 +163,7 @@ public sealed partial class SafeHttpClient
         {
             return await _invoker.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
-        catch (HttpRequestException e) when (RefusalIn(e) is { } refused)
+        catch (HttpRequestException e) when (OutboundRefusedException.Find(e) is { } refused)
         {
             throw Refuse(refused.Reason, refused.Host);
         }
@@ -196,19 +196,6 @@ public sealed partial class SafeHttpClient
 
             return new OutboundResponse(response.StatusCode, buffer.ToArray());
         }
-    }
-
-    internal static OutboundRefusedException? RefusalIn(Exception e)
-    {
-        for (var inner = e; inner is not null; inner = inner.InnerException)
-        {
-            if (inner is OutboundRefusedException refused)
-            {
-                return refused;
-            }
-        }
-
-        return null;
     }
 
     private static bool IsRedirect(HttpStatusCode status)

@@ -86,7 +86,7 @@ builder.Services.AddHttpClient<WebhookSender>().UseMyelin(o => o.AllowedHosts = 
 | `MyelinHandler.CreateGuarded(options, name, …)` | The same plus the URL policy, for an `HttpClient` built by hand (streaming). |
 | `AddressPolicy.IsAllowed(IPAddress)` | The address check on its own. |
 | `MyelinOptions` | `AllowedHosts`, `UserAgent`, `Timeout`, `MaxRedirects`. |
-| `OutboundRefusedException` | `Reason` (see `RefusalReasons`) and `Host`. |
+| `OutboundRefusedException` | `Reason` (see `RefusalReasons`) and `Host`; `Find(exception)` gets it out of an exception chain. |
 | `IHostResolver` | Replace DNS resolution (tests, custom resolvers). |
 
 ## 🤝 Contributing

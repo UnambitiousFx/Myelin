@@ -17,7 +17,7 @@ public static class MyelinHandler
     ///     A handler with automatic redirects, cookies and proxies off: a redirect must be checked like the first request,
     ///     and a proxy would make the connection to an address this check never sees.
     /// </returns>
-    /// <remarks>A refused connection surfaces as an <see cref="HttpRequestException" /> wrapping an <see cref="OutboundRefusedException" />.</remarks>
+    /// <remarks>A refused connection surfaces as an <see cref="HttpRequestException" /> wrapping an <see cref="OutboundRefusedException" />; get it with <see cref="OutboundRefusedException.Find" />.</remarks>
     public static SocketsHttpHandler Create(IHostResolver? resolver = null)
     {
         return Create(resolver, null);
@@ -36,7 +36,7 @@ public static class MyelinHandler
     ///     The handler. With registered endpoints, pooled connections live one minute at most, so no new request reaches a
     ///     revoked endpoint after that time; a request already in progress is not cancelled.
     /// </returns>
-    /// <remarks>A refused connection surfaces as an <see cref="HttpRequestException" /> wrapping an <see cref="OutboundRefusedException" />.</remarks>
+    /// <remarks>A refused connection surfaces as an <see cref="HttpRequestException" /> wrapping an <see cref="OutboundRefusedException" />; get it with <see cref="OutboundRefusedException.Find" />.</remarks>
     public static SocketsHttpHandler Create(IHostResolver? resolver, IRegisteredEndpoints? registeredEndpoints)
     {
         var hosts = resolver ?? new DnsHostResolver();
