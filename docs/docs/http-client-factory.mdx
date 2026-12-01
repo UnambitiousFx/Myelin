@@ -74,6 +74,21 @@ Never set `MyelinHandler.CreateHandler()` yourself as a factory client's primary
 factory replaces any primary handler that is not a `SocketsHttpHandler`, and **every address check goes with it**. This
 pattern, with `Create()`, kept the checks before 2.0; replace it with `UseMyelin()`.
 
+Without the factory, pass a callback to `CreateHandler`:
+
+```csharp
+var http = new HttpClient(MyelinHandler.CreateHandler(resolver: null, registeredEndpoints, sockets =>
+{
+    sockets.ConnectTimeout = TimeSpan.FromSeconds(5);
+    sockets.SslOptions.RemoteCertificateValidationCallback = Pins.Validate;
+}));
+```
+
+The callback runs once, before the protections are set, so it cannot turn them off: redirects, cookies, proxies and HTTP/3
+stay off, a `ConnectCallback` is replaced by the address check, and with registered endpoints `PooledConnectionLifetime` is
+one minute at most. `CreateHandler` checks addresses and HTTP/3 only: HTTPS and the allow-list are the caller's, or
+`CreateGuarded`'s. Pass `null` as `registeredEndpoints` when there are none.
+
 ## Without the factory: streaming a large download
 
 When a body is too large to buffer and `IHttpClientFactory` does not fit, build one long-lived `HttpClient` over

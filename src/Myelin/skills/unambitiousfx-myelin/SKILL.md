@@ -54,6 +54,10 @@ To stream a body too large to buffer without the factory, keep one
 `new HttpClient(MyelinHandler.CreateGuarded(optionsMonitor, Options.DefaultName))`: same checks. Read with
 `HttpCompletionOption.ResponseHeadersRead` and bound the time (`CancellationToken`) and the bytes yourself.
 
+To tune timeouts or TLS of a client built by hand, use `MyelinHandler.CreateHandler(resolver, registeredEndpoints, sockets => …)`:
+it cannot turn the protections off, but checks addresses and HTTP/3 only, not HTTPS or the allow-list. With the factory, use
+`.UseMyelin().UseSocketsHttpHandler(…)`. Never cast the handler to reach its inner one.
+
 ## Registered endpoints
 
 Only for services the application registered itself on a private network (a worker by `host:port`), never for a URL

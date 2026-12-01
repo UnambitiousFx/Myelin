@@ -7,6 +7,8 @@ namespace UnambitiousFx.Myelin;
 /// <summary>Creates the connection handler at the bottom of every Myelin client.</summary>
 public static class MyelinHandler
 {
+    private static readonly TimeSpan MaxRegisteredLifetime = TimeSpan.FromMinutes(1);
+
     /// <summary>
     ///     Creates a handler that resolves each host itself, refuses it when any answer is an
     ///     address <see cref="AddressPolicy" /> refuses, and connects only to the addresses it checked, so a second,
@@ -54,46 +56,75 @@ public static class MyelinHandler
     }
 
     /// <summary>
-    ///     The handler under <see cref="CreateHandler(IHostResolver?, IRegisteredEndpoints?)" />, without the <see cref="Http3Guard" />: only
-    ///     for callers that add the guard themselves, right above it.
+    ///     Creates the handler of <see cref="CreateHandler(IHostResolver?, IRegisteredEndpoints?)" />, letting the caller tune the
+    ///     sockets handler under it: timeouts, TLS, pooling.
     /// </summary>
-    internal static SocketsHttpHandler CreateSockets(IHostResolver? resolver, IRegisteredEndpoints? registeredEndpoints)
+    /// <param name="resolver">The resolver; <see cref="DnsHostResolver" /> when <see langword="null" />.</param>
+    /// <param name="registeredEndpoints">
+    ///     The registered endpoints, as in <see cref="CreateHandler(IHostResolver?, IRegisteredEndpoints?)" />; <see langword="null" />
+    ///     exempts none.
+    /// </param>
+    /// <param name="configure">
+    ///     Tunes the sockets handler, once, before the protections are set: whatever it does, redirects, cookies and proxies stay
+    ///     off, <see cref="SocketsHttpHandler.ConnectCallback" /> is replaced by the address check, and with registered endpoints
+    ///     <see cref="SocketsHttpHandler.PooledConnectionLifetime" /> is one minute at most. Do not keep the handler it receives.
+    /// </param>
+    /// <returns>The handler; HTTP/3 is never used.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure" /> is <see langword="null" />.</exception>
+    /// <remarks>Certificate validation is yours if you replace it: a callback that accepts everything removes the protection of HTTPS.</remarks>
+    public static HttpMessageHandler CreateHandler(
+        IHostResolver? resolver,
+        IRegisteredEndpoints? registeredEndpoints,
+        Action<SocketsHttpHandler> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        return new Http3Guard { InnerHandler = CreateSockets(resolver, registeredEndpoints, configure) };
+    }
+
+    // The handler under CreateHandler, without the Http3Guard: UseMyelin adds the guard itself, right above it.
+    internal static SocketsHttpHandler CreateSockets(
+        IHostResolver? resolver,
+        IRegisteredEndpoints? registeredEndpoints,
+        Action<SocketsHttpHandler>? configure = null)
     {
         var hosts = resolver ?? new DnsHostResolver();
-        var handler = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = false,
-            UseProxy = false,
-            ConnectCallback = async (context, cancellationToken) =>
-            {
-                var host = context.DnsEndPoint.Host;
-                var port = context.DnsEndPoint.Port;
-                var addresses = await hosts.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
-                if (!await IsPermittedAsync(host, port, context.InitialRequestMessage.RequestUri, addresses, registeredEndpoints, cancellationToken)
-                        .ConfigureAwait(false))
-                {
-                    throw new OutboundRefusedException(RefusalReasons.AddressRefused, host);
-                }
+        var handler = new SocketsHttpHandler();
 
-                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                try
-                {
-                    await socket.ConnectAsync(addresses, port, cancellationToken).ConfigureAwait(false);
-                    return new NetworkStream(socket, true);
-                }
-                catch
-                {
-                    socket.Dispose();
-                    throw;
-                }
+        // First, so that the protections set below cannot be turned off by the caller.
+        configure?.Invoke(handler);
+
+        handler.AllowAutoRedirect = false;
+        handler.UseCookies = false;
+        handler.UseProxy = false;
+        handler.ConnectCallback = async (context, cancellationToken) =>
+        {
+            var host = context.DnsEndPoint.Host;
+            var port = context.DnsEndPoint.Port;
+            var addresses = await hosts.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
+            if (!await IsPermittedAsync(host, port, context.InitialRequestMessage.RequestUri, addresses, registeredEndpoints, cancellationToken)
+                    .ConfigureAwait(false))
+            {
+                throw new OutboundRefusedException(RefusalReasons.AddressRefused, host);
+            }
+
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(addresses, port, cancellationToken).ConfigureAwait(false);
+                return new NetworkStream(socket, true);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
             }
         };
 
-        if (registeredEndpoints is not null)
+        if (registeredEndpoints is not null
+            && (handler.PooledConnectionLifetime < TimeSpan.Zero || handler.PooledConnectionLifetime > MaxRegisteredLifetime))
         {
-            // The exemption is decided per connection: bound how long a pooled one outlives a revocation.
-            handler.PooledConnectionLifetime = TimeSpan.FromMinutes(1);
+            // The exemption is decided per connection: bound how long a pooled one (a negative lifetime has no end) outlives a revocation.
+            handler.PooledConnectionLifetime = MaxRegisteredLifetime;
         }
 
         return handler;
